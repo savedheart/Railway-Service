@@ -7,6 +7,10 @@ from fastapi import FastAPI, HTTPException
 from app.database import get_connection, init_db, seed_db, block_seat, release_seat
 from app.search_service import SearchService
 
+from pathlib import Path
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
@@ -14,6 +18,14 @@ async def lifespan(app: FastAPI):
     yield
 
 app = FastAPI(title="Railway Service", version="1.0.0", lifespan=lifespan)
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
+
+@app.get("/", include_in_schema=False)
+def index():
+    return FileResponse(BASE_DIR / "templates" / "index.html")
 
 search_service = SearchService()
 
