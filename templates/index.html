@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Railway Service</title>
+    <link rel="stylesheet" href="../static/style.css">
+    <script src="../static/search.js" defer></script>
+</head>
+<body>
+
+<header>
+    <h1>Railway</h1>
+    <p>Система продажу залізничних квитків</p>
+</header>
+
+<main>
+    <section class="panel">
+        <h2>Пошук рейсів</h2>
+
+        <form id="search-form">
+            <div class="form-grid">
+                <label>
+                    Станція відправлення
+                    <input id="departure" type="text" value="Київ" required>
+                </label>
+
+                <label>
+                    Станція призначення
+                    <input id="arrival" type="text" value="Львів" required>
+                </label>
+
+                <label>
+                    Дата поїздки
+                    <input id="travel-date" type="date" required>
+                </label>
+
+                <label>
+                    Тип вагона
+                    <select id="carriage-type">
+                        <option value="">Усі типи</option>
+                        <option value="coupe">Купе</option>
+                        <option value="platzkart">Плацкарт</option>
+                        <option value="lux">Люкс</option>
+                    </select>
+                </label>
+            </div>
+
+            <button type="submit">Знайти рейси</button>
+        </form>
+    </section>
+
+    <p id="message" role="status"></p>
+
+    <section id="trips"></section>
+
+    <section class="panel" id="seats-panel" hidden>
+        <h2>Доступні місця</h2>
+
+        <div id="seats"></div>
+    </section>
+
+    <section class="panel" id="reservation-panel" hidden>
+        <h2>Заблоковане місце</h2>
+
+        <p id="reservation-info"></p>
+
+        <button id="release-button" class="secondary">
+            Скасувати блокування
+        </button>
+    </section>
+</main>
+
+<footer>
+    Railway Service
+    &copy; 2026
+</footer>
+
+</body>
+</html>
