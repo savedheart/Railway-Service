@@ -64,7 +64,6 @@ def reserve_seat(seat_id: int):
     if seat is None:
         raise HTTPException(status_code=404, detail="Seat not found")
 
-    # Намагаюся заблокувати вільне місце
     if not block_seat(seat_id):
         raise HTTPException(status_code=409, detail="Seat is unavailable")
 
