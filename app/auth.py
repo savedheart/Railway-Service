@@ -66,7 +66,6 @@ class AuthService:
         self._sessions.pop(token, None)
 
 if __name__ == "__main__":
-    # Створення касира вручну: python -m app.auth Імʼя Прізвище логін пароль
     if len(sys.argv) != 5:
         print("Usage: python -m app.auth FIRST_NAME LAST_NAME USERNAME PASSWORD")
         sys.exit(1)
