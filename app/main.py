@@ -2,10 +2,18 @@ import sqlite3
 
 from datetime import date
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Header, Depends
+from pydantic import BaseModel
 
+from app.auth import AuthService
 from app.database import get_connection, init_db, seed_db, block_seat, release_seat
 from app.search_service import SearchService
+from app.ticket_service import (
+    TicketService,
+    CashierNotFoundError,
+    SeatNotFoundError,
+    SeatUnavailableError,
+)
 
 from pathlib import Path
 from fastapi.responses import FileResponse
@@ -87,3 +95,54 @@ def cancel_reservation(seat_id: int):
         "seat_id": seat_id,
         "status": "free"
     }
+
+auth_service = AuthService()
+ticket_service = TicketService()
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+class TicketRequest(BaseModel):
+    seat_id: int
+    first_name: str
+    last_name: str
+    document_number: str
+    payment_method: str
+
+def get_current_cashier_id(x_auth_token: str | None = Header(default=None)) -> int:
+    cashier_id = auth_service.get_cashier_id(x_auth_token) if x_auth_token else None
+
+    if cashier_id is None:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+
+    return cashier_id
+
+@app.post("/auth/login")
+def login(body: LoginRequest):
+    token = auth_service.login(body.username, body.password)
+
+    if token is None:
+        raise HTTPException(status_code=401, detail="Invalid username or password")
+
+    return {"token": token}
+
+@app.post("/tickets", status_code=201)
+def sell_ticket(body: TicketRequest, cashier_id: int = Depends(get_current_cashier_id)):
+    try:
+        return ticket_service.sell_ticket(
+            body.seat_id,
+            cashier_id,
+            body.first_name,
+            body.last_name,
+            body.document_number,
+            body.payment_method,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    except SeatNotFoundError:
+        raise HTTPException(status_code=404, detail="Seat not found")
+    except SeatUnavailableError:
+        raise HTTPException(status_code=409, detail="Seat is unavailable")
+    except CashierNotFoundError:
+        raise HTTPException(status_code=401, detail="Not authenticated")
