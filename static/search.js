@@ -252,3 +252,82 @@ releaseButton.addEventListener("click", async () => {
         releaseButton.disabled = false;
     }
 });
+let cashierToken = null;
+
+const cashierLoginForm = document.getElementById("cashier-login-form");
+const refundForm = document.getElementById("refund-form");
+const dailyReportForm = document.getElementById("daily-report-form");
+const cashierMessage = document.getElementById("cashier-message");
+const reportResult = document.getElementById("daily-report-result");
+
+async function cashierRequest(url, options = {}) {
+    const headers = {...(options.headers || {})};
+    if (cashierToken) headers["X-Auth-Token"] = cashierToken;
+    return request(url, {...options, headers});
+}
+
+cashierLoginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+        const result = await request("/auth/login", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+                username: document.getElementById("cashier-username").value,
+                password: document.getElementById("cashier-password").value
+            })
+        });
+        cashierToken = result.token;
+        cashierMessage.textContent = "Касира успішно авторизовано.";
+    } catch (error) {
+        cashierMessage.textContent = error.message;
+    }
+});
+
+refundForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!cashierToken) {
+        cashierMessage.textContent = "Спочатку увійдіть як касир.";
+        return;
+    }
+    const ticketId = document.getElementById("refund-ticket-id").value;
+    try {
+        const result = await cashierRequest(`/tickets/${ticketId}/refund`, {method: "POST"});
+        cashierMessage.textContent =
+            `Квиток №${result.ticket_id} повернуто. Утримано: ${formatPrice(result.penalty)}; до повернення: ${formatPrice(result.refund_amount)}.`;
+    } catch (error) {
+        cashierMessage.textContent = error.message;
+    }
+});
+
+
+dailyReportForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    if (!cashierToken) {
+        cashierMessage.textContent = "Спочатку увійдіть як касир.";
+        return;
+    }
+
+    const reportDate = document.getElementById("report-date").value;
+
+    try {
+        const result = await cashierRequest(
+            `/reports/daily?report_date=${encodeURIComponent(reportDate)}`
+        );
+
+        reportResult.textContent = [
+            `Дата: ${result.date}`,
+            `Продано квитків: ${result.tickets_sold}`,
+            `Валова сума продажів: ${formatPrice(result.gross_sales)}`,
+            `Активних квитків: ${result.active_tickets}`,
+            `Повернень: ${result.refund_count}`,
+            `Сума повернень: ${formatPrice(result.refund_amount)}`,
+            `Утримані штрафи: ${formatPrice(result.refund_penalties)}`,
+            `Чистий дохід: ${formatPrice(result.net_revenue)}`
+        ].join("\n");
+
+    } catch (error) {
+        reportResult.textContent = error.message;
+    }
+});
