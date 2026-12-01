@@ -8,6 +8,11 @@ from pydantic import BaseModel
 from app.auth import AuthService
 from app.database import get_connection, init_db, seed_db, block_seat, release_seat
 from app.search_service import SearchService
+from app.refund_service import (
+    RefundService, TicketNotFoundError, TicketAlreadyRefundedError,
+    TicketNotActiveError, CashierNotFoundError as RefundCashierNotFoundError,
+)
+from app.report_service import ReportService
 from app.ticket_service import (
     TicketService,
     CashierNotFoundError,
@@ -98,6 +103,8 @@ def cancel_reservation(seat_id: int):
 
 auth_service = AuthService()
 ticket_service = TicketService()
+refund_service = RefundService()
+report_service = ReportService()
 
 class LoginRequest(BaseModel):
     username: str
@@ -146,3 +153,19 @@ def sell_ticket(body: TicketRequest, cashier_id: int = Depends(get_current_cashi
         raise HTTPException(status_code=409, detail="Seat is unavailable")
     except CashierNotFoundError:
         raise HTTPException(status_code=401, detail="Not authenticated")
+
+@app.post("/tickets/{ticket_id}/refund")
+def refund_ticket(ticket_id: int, cashier_id: int = Depends(get_current_cashier_id)):
+    try:
+        return refund_service.refund_ticket(ticket_id, cashier_id)
+    except TicketNotFoundError:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    except (TicketAlreadyRefundedError, TicketNotActiveError):
+        raise HTTPException(status_code=409, detail="Ticket cannot be refunded")
+    except RefundCashierNotFoundError:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+
+
+@app.get("/reports/daily")
+def get_daily_report(report_date: date, cashier_id: int = Depends(get_current_cashier_id)):
+    return report_service.daily_report(report_date)

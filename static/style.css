@@ -163,3 +163,51 @@ footer {
         align-items: flex-start;
     }
 }
+#daily-report-result {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+
+    margin-top: 15px;
+    padding: 15px;
+
+    background: #f8fafc;
+    border: 1px solid #dce4ec;
+    border-radius: 8px;
+
+    color: #172b42;
+    font-family: Arial, sans-serif;
+    font-size: 14px;
+    line-height: 1.7;
+
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    overflow-x: hidden;
+}
+
+#refund-form {
+    margin-bottom: 18px;
+}
+
+#daily-report-form {
+    margin-top: 10px;
+}
+
+#cashier-message {
+    margin-bottom: 14px;
+}
+
+#daily-report-result {
+    margin-top: 16px;
+    padding: 14px;
+    border-radius: 8px;
+    background: #f8fafc;
+    border: 1px solid #dce4ec;
+    line-height: 1.7;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    box-sizing: border-box;
+    max-width: 100%;
+}
