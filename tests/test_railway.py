@@ -111,7 +111,7 @@ def test_train_add_trip():
 
     assert train.id == 1
     assert train.number == "091К"
-    assert train.name == "Київ - Львів"
+    assert train.name == "Київ — Львів"
     assert len(train.get_trips()) == 1
     assert train.get_trips()[0].id == 1
 
