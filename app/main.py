@@ -2,7 +2,7 @@ import sqlite3
 
 from datetime import date
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel
 
 from app.auth import AuthService
