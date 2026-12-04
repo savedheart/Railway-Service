@@ -11,6 +11,7 @@ from app.search_service import SearchService
 from app.refund_service import (
     RefundService, TicketNotFoundError, TicketAlreadyRefundedError,
     TicketNotActiveError, CashierNotFoundError as RefundCashierNotFoundError,
+    TripAlreadyDepartedError,
 )
 from app.report_service import ReportService
 from app.ticket_service import (
@@ -160,7 +161,7 @@ def refund_ticket(ticket_id: int, cashier_id: int = Depends(get_current_cashier_
         return refund_service.refund_ticket(ticket_id, cashier_id)
     except TicketNotFoundError:
         raise HTTPException(status_code=404, detail="Ticket not found")
-    except (TicketAlreadyRefundedError, TicketNotActiveError):
+    except (TicketAlreadyRefundedError, TicketNotActiveError, TripAlreadyDepartedError):
         raise HTTPException(status_code=409, detail="Ticket cannot be refunded")
     except RefundCashierNotFoundError:
         raise HTTPException(status_code=401, detail="Not authenticated")

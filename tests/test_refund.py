@@ -1,11 +1,13 @@
-import pytest
+from datetime import datetime, timedelta
 
+import pytest
 from app.auth import AuthService
 from app.database import get_connection
 from app.ticket_service import TicketService
 from app.refund_service import (
     RefundService, TicketNotFoundError, TicketAlreadyRefundedError,
-    TicketNotActiveError, CashierNotFoundError,
+    TicketNotActiveError, CashierNotFoundError, TripAlreadyDepartedError,
+    penalty_rate_for,
 )
 
 
@@ -64,3 +66,68 @@ def test_refund_rejects_non_active_ticket(refund_context):
 def test_penalty_rate_validation(test_db):
     with pytest.raises(ValueError):
         RefundService(test_db, penalty_rate=1.5)
+
+DEPARTURE = datetime(2030, 6, 30, 8, 0)
+
+
+@pytest.mark.parametrize("days_before, expected_rate", [
+    (60, 0.01),
+    (30, 0.01),
+    (29, 0.05),
+    (15, 0.05),
+    (14, 0.10),
+    (3, 0.10),
+    (1, 0.10),
+    (0, 0.30),
+])
+def test_penalty_scale_boundaries(days_before, expected_rate):
+    now = DEPARTURE - timedelta(days=days_before, hours=1 if days_before == 0 else 0)
+    assert penalty_rate_for(DEPARTURE, now) == expected_rate
+
+
+def test_penalty_rate_rejects_departed_trip():
+    with pytest.raises(TripAlreadyDepartedError):
+        penalty_rate_for(DEPARTURE, DEPARTURE + timedelta(minutes=1))
+
+
+def _departure_of(db, ticket):
+    with get_connection(db) as connection:
+        return datetime.fromisoformat(connection.execute(
+            "SELECT tr.departure_time FROM seats s "
+            "JOIN carriages c ON c.id = s.carriage_id "
+            "JOIN trips tr ON tr.id = c.trip_id WHERE s.id = ?",
+            (ticket["seat_id"],)
+        ).fetchone()[0])
+
+
+@pytest.mark.parametrize("days_before, expected_rate", [
+    (45, 0.01), (20, 0.05), (5, 0.10), (0, 0.30),
+])
+def test_refund_uses_scale_by_days_before_departure(refund_context, days_before, expected_rate):
+    db, cashier_id, ticket = refund_context
+    departure = _departure_of(db, ticket)
+    now = departure - timedelta(days=days_before, hours=1 if days_before == 0 else 0)
+
+    result = RefundService(db).refund_ticket(ticket["ticket_id"], cashier_id, now=now)
+
+    assert result["penalty_rate"] == expected_rate
+    assert result["penalty"] == round(ticket["price"] * expected_rate)
+    assert result["refund_amount"] == ticket["price"] - result["penalty"]
+
+
+def test_refund_rejected_after_departure_and_nothing_changes(refund_context):
+    db, cashier_id, ticket = refund_context
+    now = _departure_of(db, ticket) + timedelta(hours=1)
+
+    with pytest.raises(TripAlreadyDepartedError):
+        RefundService(db).refund_ticket(ticket["ticket_id"], cashier_id, now=now)
+
+    with get_connection(db) as connection:
+        assert connection.execute("SELECT status FROM tickets WHERE id=?", (ticket["ticket_id"],)).fetchone()[0] == "active"
+        assert connection.execute("SELECT COUNT(*) FROM refunds").fetchone()[0] == 0
+
+
+def test_fixed_rate_still_supported(refund_context):
+    db, cashier_id, ticket = refund_context
+    result = RefundService(db, penalty_rate=0.5).refund_ticket(ticket["ticket_id"], cashier_id)
+    assert result["penalty"] == round(ticket["price"] * 0.5)
