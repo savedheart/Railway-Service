@@ -11,6 +11,7 @@ class Refund:
     penalty: int
     refund_amount: int
     refunded_at: str
+    penalty_rate: float
 
 
 class RefundError(Exception):
@@ -33,15 +34,38 @@ class CashierNotFoundError(RefundError):
     pass
 
 
+class TripAlreadyDepartedError(RefundError):
+    pass
+
+
+PENALTY_SCALE = (
+    (30, 0.01),
+    (15, 0.05),
+    (1, 0.10),
+    (0, 0.30),
+)
+
+
+def penalty_rate_for(departure: datetime, now: datetime) -> float:
+    if departure <= now:
+        raise TripAlreadyDepartedError("Trip has already departed")
+    days_left = (departure.date() - now.date()).days
+    for min_days, rate in PENALTY_SCALE[:-1]:
+        if days_left >= min_days:
+            return rate
+    return PENALTY_SCALE[-1][1]
+
+
 class RefundService:
 
-    def __init__(self, db_path=DB_PATH, penalty_rate=0.10):
-        if not 0 <= penalty_rate <= 1:
+    def __init__(self, db_path=DB_PATH, penalty_rate=None):
+        if penalty_rate is not None and not 0 <= penalty_rate <= 1:
             raise ValueError("penalty_rate must be between 0 and 1")
         self._db_path = db_path
         self._penalty_rate = penalty_rate
 
-    def refund_ticket(self, ticket_id: int, cashier_id: int) -> dict:
+    def refund_ticket(self, ticket_id: int, cashier_id: int, now: datetime = None) -> dict:
+        now = now or datetime.now()
         with get_connection(self._db_path) as connection:
             connection.execute("BEGIN IMMEDIATE")
 
@@ -52,7 +76,12 @@ class RefundService:
                 raise CashierNotFoundError("Cashier not found")
 
             ticket = connection.execute(
-                "SELECT id, seat_id, price, status FROM tickets WHERE id = ?",
+                "SELECT t.id, t.seat_id, t.price, t.status, tr.departure_time "
+                "FROM tickets t "
+                "JOIN seats s ON s.id = t.seat_id "
+                "JOIN carriages c ON c.id = s.carriage_id "
+                "JOIN trips tr ON tr.id = c.trip_id "
+                "WHERE t.id = ?",
                 (ticket_id,)
             ).fetchone()
             if ticket is None:
@@ -68,9 +97,14 @@ class RefundService:
                 raise TicketNotActiveError("Ticket is not active")
 
             price = ticket["price"]
-            penalty = round(price * self._penalty_rate)
+            if self._penalty_rate is None:
+                departure = datetime.fromisoformat(ticket["departure_time"])
+                rate = penalty_rate_for(departure, now)
+            else:
+                rate = self._penalty_rate
+            penalty = round(price * rate)
             amount = price - penalty
-            refunded_at = datetime.now().isoformat(timespec="seconds")
+            refunded_at = now.isoformat(timespec="seconds")
 
             connection.execute(
                 "INSERT INTO refunds (ticket_id, cashier_id, penalty, amount, refunded_at) "
@@ -93,4 +127,5 @@ class RefundService:
             penalty=penalty,
             refund_amount=amount,
             refunded_at=refunded_at,
+            penalty_rate=rate,
         ))
